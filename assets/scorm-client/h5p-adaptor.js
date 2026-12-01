@@ -27,9 +27,9 @@ window.onload = function () {
 };
 
 // Chrome no longer runs unload handlers, so the session is closed on pagehide
-// (fired on navigation and tab close); beforeunload covers older browsers.
+// (fired on navigation and tab close). Not beforeunload: it also fires on
+// mailto and download links while the SCO stays open.
 window.addEventListener('pagehide', end);
-window.addEventListener('beforeunload', end);
 
 /**
  * Read the mastery (passing) score from the LMS as a fraction between 0 and 1.
