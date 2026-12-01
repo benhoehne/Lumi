@@ -46,6 +46,10 @@ npm run batch-export -- --input <input-directory> --output <output-directory> [o
 
 ## Examples
 
+```bash
+npm run batch-export -- -i '/Volumes/LUCARIO/Github/tts/00_Output/ISC3_CL_M01' -o '/Volumes/LUCARIO/Github/tts/00_Output/ISC3_CL_M01/00_Package/'
+```
+
 ### Export to SCORM only
 
 ```bash

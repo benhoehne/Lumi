@@ -29,17 +29,9 @@ H5PEditor.widgets.imageCoordinateSelector = H5PEditor.ImageCoordinateSelector = 
       this.legacyPositioning = true;
     }
 
-    console.log('ImageCoordinateSelector: Initializing with field.imageFieldPath:', this.field.imageFieldPath);
-    console.log('ImageCoordinateSelector: Parent object:', parent);
-    console.log('ImageCoordinateSelector: Field object:', field);
-
     this.imageField = H5PEditor.findField(this.field.imageFieldPath, this.parent);
 
-    console.log('ImageCoordinateSelector: Found imageField:', this.imageField);
-
     if (this.imageField === undefined) {
-      console.error('ImageCoordinateSelector: Could not find image field at path:', this.field.imageFieldPath);
-      console.error('ImageCoordinateSelector: Available fields in parent:', Object.keys(this.parent));
       throw new Error('I need an image field to do my job');
     }
 
@@ -97,59 +89,20 @@ H5PEditor.widgets.imageCoordinateSelector = H5PEditor.ImageCoordinateSelector = 
     self.$hotspot = self.$container.find('.image-coordinate-hotspot');
 
     // H5PEditor.followField() does not work for the first element in list.
-    // At least not thwe way it is used in Image Hotspots. Teherfore using changes
-    // array directly.
-    this.imageField.changes.push(function () {
-      var params = self.imageField.params;
-      if (params === undefined) {
-        return self.clearImage();
-      }
+    // At least not the way it is used in Image Hotspots. Therefore using changes
+    // array directly (and also watching nested library child fields for Image / PDFViewer).
+    this.boundChildFields = [];
 
-      // Handle nested library structure and direct image fields
-      var imagePath = params.path; // Direct image field
-      
-      // Check for library field structure (nested params)
-      if (!imagePath && params.params && params.params.file && params.params.file.path) {
-        imagePath = params.params.file.path; // Library field (H5P.ImageSVG, H5P.Image)
-      }
-      
-      // Fallback for simple library structure
-      if (!imagePath && params.file && params.file.path) {
-        imagePath = params.file.path; // Simple library field
-      }
-      
-      console.log('ImageCoordinateSelector: Processing image with params:', params);
-      console.log('ImageCoordinateSelector: Using image path:', imagePath);
-      
-      if (imagePath) {
-        self.updateImage(imagePath);
-      } else {
-        console.warn('ImageCoordinateSelector: No image path found in params');
-        self.clearImage();
-      }
-    });
+    var syncFromImageField = function () {
+      self.bindNestedLibraryChildren();
+      self.updateFromFieldParams(self.imageField.params);
+    };
 
-    if (self.imageField.params) {
-      // Handle nested library structure and direct image fields
-      var imagePath = self.imageField.params.path; // Direct image field
-      
-      // Check for library field structure (nested params)
-      if (!imagePath && self.imageField.params.params && self.imageField.params.params.file && self.imageField.params.params.file.path) {
-        imagePath = self.imageField.params.params.file.path; // Library field (H5P.ImageSVG, H5P.Image)
-      }
-      
-      // Fallback for simple library structure
-      if (!imagePath && self.imageField.params.file && self.imageField.params.file.path) {
-        imagePath = self.imageField.params.file.path; // Simple library field
-      }
-      
-      console.log('ImageCoordinateSelector: Initial image params:', self.imageField.params);
-      console.log('ImageCoordinateSelector: Initial image path:', imagePath);
-      
-      if (imagePath) {
-        self.updateImage(imagePath);
-      }
+    if (Array.isArray(this.imageField.changes)) {
+      this.imageField.changes.push(syncFromImageField);
     }
+
+    syncFromImageField();
 
     // If params not set, use default values:
     if (params === undefined || params.x === undefined || params.y === undefined) {
@@ -159,6 +112,125 @@ H5PEditor.widgets.imageCoordinateSelector = H5PEditor.ImageCoordinateSelector = 
       self.updateHotspot(self.params.x, self.params.y);
     }
   }
+
+  /**
+   * Subscribe to child fields inside nested library widgets (H5P.Image / H5P.PDFViewer)
+   * so uploading a new image/PDF or changing pageNumber updates the coordinate selector live.
+   */
+  ImageCoordinateSelector.prototype.bindNestedLibraryChildren = function () {
+    var self = this;
+    if (!this.imageField || !Array.isArray(this.imageField.children)) {
+      return;
+    }
+    this.imageField.children.forEach(function (child) {
+      if (!child || !child.field || self.boundChildFields.indexOf(child) !== -1) {
+        return;
+      }
+      var name = child.field.name;
+      if (name === 'file' || name === 'pdfFile' || name === 'pageNumber') {
+        self.boundChildFields.push(child);
+        if (Array.isArray(child.changes)) {
+          child.changes.push(function () {
+            self.updateFromFieldParams(self.imageField.params);
+          });
+        } else if (child.$input && typeof child.$input.on === 'function') {
+          child.$input.on('change input', function () {
+            setTimeout(function () {
+              self.updateFromFieldParams(self.imageField.params);
+            }, 0);
+          });
+        }
+      }
+    });
+  };
+
+  /**
+   * Extract image or PDF source from direct image fields or nested H5P.Image / H5P.PDFViewer params.
+   *
+   * @param {Object} fieldParams
+   * @returns {Object|null}
+   */
+  ImageCoordinateSelector.resolveMediaSource = function (fieldParams) {
+    if (!fieldParams || typeof fieldParams !== 'object') {
+      return null;
+    }
+    if (fieldParams.path) {
+      return { type: 'image', path: fieldParams.path };
+    }
+    var nested = fieldParams.params;
+    if (nested && nested.file && nested.file.path) {
+      return { type: 'image', path: nested.file.path };
+    }
+    if (fieldParams.file && fieldParams.file.path) {
+      return { type: 'image', path: fieldParams.file.path };
+    }
+    if (nested && nested.pdfFile && nested.pdfFile.path) {
+      return {
+        type: 'pdf',
+        path: nested.pdfFile.path,
+        pageNumber: parseInt(nested.pageNumber, 10) || 1
+      };
+    }
+    if (fieldParams.pdfFile && fieldParams.pdfFile.path) {
+      return {
+        type: 'pdf',
+        path: fieldParams.pdfFile.path,
+        pageNumber: parseInt(fieldParams.pageNumber, 10) || 1
+      };
+    }
+    return null;
+  };
+
+  /**
+   * Update the coordinate selector background from the resolved field params.
+   *
+   * @param {Object} fieldParams
+   */
+  ImageCoordinateSelector.prototype.updateFromFieldParams = function (fieldParams) {
+    var source = ImageCoordinateSelector.resolveMediaSource(fieldParams);
+    if (!source) {
+      this.imgPath = null;
+      this.clearImage();
+      return;
+    }
+    if (source.type === 'pdf') {
+      this.updatePdf(source.path, source.pageNumber);
+    } else {
+      this.updateImage(source.path);
+    }
+  };
+
+  /**
+   * Render a PDF slide page as a preview image inside the coordinate selector.
+   *
+   * @param {string} path
+   * @param {number} pageNumber
+   */
+  ImageCoordinateSelector.prototype.updatePdf = function (path, pageNumber) {
+    var self = this;
+    var key = 'pdf:' + path + '#page=' + (pageNumber || 1);
+    if (this.imgPath === key) {
+      return;
+    }
+    this.imgPath = key;
+    this.clearImage();
+
+    var pdfUrl = H5P.getPath(path, H5PEditor.contentId);
+    if (H5P && H5P.PDFViewer && typeof H5P.PDFViewer.renderPageToDataUrl === 'function') {
+      H5P.PDFViewer.renderPageToDataUrl(pdfUrl, pageNumber || 1, 800).then(function (result) {
+        if (self.imgPath !== key) {
+          return;
+        }
+        self.$imgContainer.find('img').remove();
+        self.$imgContainer.append('<img src="' + result.dataUrl + '" alt="">');
+        self.$container.removeClass('no-image');
+      }).catch(function (err) {
+        console.warn('ImageCoordinateSelector: Failed to render PDF preview:', err);
+      });
+    } else {
+      console.warn('ImageCoordinateSelector: H5P.PDFViewer is not loaded for PDF preview');
+    }
+  };
 
   /**
    * Append the field to the wrapper.
