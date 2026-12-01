@@ -27,9 +27,9 @@ window.onload = function () {
 };
 
 // Chrome no longer runs unload handlers, so the session is closed on pagehide
-// (fired on navigation and tab close); beforeunload covers older browsers.
+// (fired on navigation and tab close). Not beforeunload: it also fires on
+// mailto and download links while the SCO stays open.
 window.addEventListener('pagehide', end);
-window.addEventListener('beforeunload', end);
 
 /**
  * Read the mastery (passing) score from the LMS as a fraction between 0 and 1.
@@ -122,7 +122,19 @@ var onCompleted = function (result) {
 H5PIntegration.reportingIsEnabled = true;
 
 H5P.externalDispatcher.on('xAPI', function (event) {
-  if (event.data.statement.result) {
-    onCompleted(event.data.statement.result);
+  var statement = event.data.statement;
+  if (!statement.result) {
+    return;
   }
+  // Only the package itself reports to the LMS. Statements of embedded parts
+  // (a round, a question in a set) carry a subContentId and would otherwise be
+  // taken for the result of the whole package.
+  var extensions =
+    statement.object &&
+    statement.object.definition &&
+    statement.object.definition.extensions;
+  if (extensions && extensions['http://h5p.org/x-api/h5p-subContentId']) {
+    return;
+  }
+  onCompleted(statement.result);
 });
