@@ -12,7 +12,13 @@ function get(param) {
   return scorm.get(param);
 }
 
+var ended = false;
+
 function end() {
+  if (ended) {
+    return;
+  }
+  ended = true;
   scorm.quit();
 }
 
@@ -20,9 +26,10 @@ window.onload = function () {
   init();
 };
 
-window.onunload = function () {
-  end();
-};
+// Chrome no longer runs unload handlers, so the session is closed on pagehide
+// (fired on navigation and tab close); beforeunload covers older browsers.
+window.addEventListener('pagehide', end);
+window.addEventListener('beforeunload', end);
 
 /**
  * Read the mastery (passing) score from the LMS as a fraction between 0 and 1.

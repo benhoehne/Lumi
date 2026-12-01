@@ -1,6 +1,7 @@
 import _path from 'path';
 import fsExtra from 'fs-extra';
 import promisePipe from 'promisepipe';
+import archiver from 'archiver';
 import { withDir } from 'tmp-promise';
 import scopackager from 'simple-scorm-packager';
 import HtmlExporter from '@lumieducation/h5p-html-exporter';
@@ -17,10 +18,50 @@ import reporterTemplate from './templates/reporter';
 
 // const t = i18next.getFixedT(null, 'lumi');
 
-const cleanAndTrim = (text: string): string => {
-  const textClean = text.replace(/[^a-zA-Z\d\s]/g, '');
-  return textClean.replace(/\s/g, '');
+/**
+ * Turns a text into a valid xs:ID (letters, digits, _ . -, not starting with
+ * a digit), as the SCORM 1.2 schema requires for identifiers.
+ */
+const toXmlId = (text: string): string => {
+  const id = text.replace(/[^A-Za-z0-9_.-]/g, '_');
+  return /^[A-Za-z_]/.test(id) ? id : `_${id}`;
 };
+
+/**
+ * simple-scorm-packager 0.2.7 writes a manifest that breaks the schema it
+ * ships: <metadata> after <adlcp:masteryscore> in the item and <metadata>
+ * directly under <resources>. This moves the item metadata in front of the
+ * adlcp elements, drops the one under <resources> (the manifest keeps its own)
+ * and makes the organization identifier a valid xs:ID.
+ */
+export function fixScormManifest(xml: string): string {
+  const metadata = /\s*<metadata>[\s\S]*?<\/metadata>/;
+  return xml
+    .replace(
+      /(<item [^>]*>\s*<title>[\s\S]*?<\/title>)((?:\s*<adlcp:[^>]*>[^<]*<\/adlcp:[^>]*>)+)(\s*<metadata>[\s\S]*?<\/metadata>)/,
+      '$1$3$2'
+    )
+    .replace(new RegExp(`(<resources>)${metadata.source}`), '$1')
+    .replace(
+      /(<organizations default=|<organization identifier=)"([^"]*)"/g,
+      (_match, prefix, id) => `${prefix}"${toXmlId(id)}"`
+    );
+}
+
+/**
+ * Zips the folder (its content at the root of the archive).
+ */
+function zipFolder(folder: string, zipPath: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const output = fsExtra.createWriteStream(zipPath);
+    const archive = archiver('zip');
+    output.on('close', () => resolve());
+    archive.on('error', reject);
+    archive.pipe(output);
+    archive.directory(folder, false);
+    archive.finalize();
+  });
+}
 
 /**
  * Creates a SCORM package.
@@ -83,7 +124,7 @@ export async function exportScorm(
         user
       );
 
-      const temporaryFilename = await new Promise<string>((resolve, reject) => {
+      await new Promise<void>((resolve) => {
         const opt = {
           version: '1.2',
           organization:
@@ -92,33 +133,24 @@ export async function exportScorm(
               : 'editor.exportDialog.defaults.authorName',
           title: contentMetadata.title || 'editor.exportDialog.defaults.title',
           language: contentMetadata.defaultLanguage || 'en',
-          identifier: '00',
+          identifier: toXmlId(`lumi_${contentId}`),
           masteryScore: options.masteryScore,
           startingPage: 'index.html',
           source: tmpDir,
           package: {
             version: '1.0.0',
-            zip: true,
-            outputFolder: _path.dirname(path),
+            zip: false,
             date: new Date().toISOString().slice(0, 10)
           }
         };
-        scopackager(opt, () => {
-          resolve(
-            `${cleanAndTrim(opt.title)}_v${opt.package.version}_${
-              opt.package.date
-            }.zip`
-          );
-        });
+        scopackager(opt, () => resolve());
       });
-      try {
-        await fsExtra.rename(
-          _path.join(_path.dirname(path), temporaryFilename),
-          path
-        );
-      } catch (error: any) {
-        await fsExtra.remove(temporaryFilename);
-      }
+      const manifestPath = _path.join(tmpDir, 'imsmanifest.xml');
+      await fsExtra.writeFile(
+        manifestPath,
+        fixScormManifest(await fsExtra.readFile(manifestPath, 'utf8'))
+      );
+      await zipFolder(tmpDir, path);
     },
     {
       keep: false,
