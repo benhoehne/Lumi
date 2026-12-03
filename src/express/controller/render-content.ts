@@ -25,19 +25,6 @@ router.get(
 
       h5pContent.integration.urlLibraries = (process.env.CDN_BASE ?? '') + '/h5p/libraries';
 
-      // hotfix for h5p-tooltip.js
-      // TODO: Remove once https://github.com/Lumieducation/H5P-Nodejs-library/issues/3374 is fixed
-      try {
-        h5pContent.integration.core.scripts.push(
-          `${process.env.CDN_BASE}/h5p/core/js/h5p-tooltip.js`
-        );
-        h5pContent.integration.core.styles.push(
-          `${process.env.CDN_BASE}/h5p/core/styles/h5p-tooltip.css`
-        );
-      } catch (error) {
-        console.log(error);
-      }
-
       const h5pHtml = H5PRenderer(h5pContent);
 
       //   const content = await req.context.h5pPlayer.html.render(
