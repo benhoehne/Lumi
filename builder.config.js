@@ -2,7 +2,7 @@ module.exports = {
   appId: 'education.lumi.lumi',
   productName: 'Lumi',
   asar: true,
-  asarUnpack: ['assets/h5p/libraries/**'],
+  asarUnpack: ['assets/h5p/libraries/**', 'assets/h5p/libraries-v128/**'],
   icon: 'assets/lumi.icns',
   files: [
     'build/**/*',
