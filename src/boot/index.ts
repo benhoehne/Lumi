@@ -17,6 +17,7 @@ import boot_express_app from '../express/app';
 import language_get from '../ops/language_get';
 import H5PConfig from '../../config/h5p-config';
 import patch_h5p_assets from './h5p-assets';
+import { libraries_sync } from '../ops/libraries_copy';
 import content_click from '../ops/content_click';
 import proxy_setup from '../ops/proxy_setup';
 import settings_read from '../ops/settings_read';
@@ -104,6 +105,10 @@ export default async function boot(): Promise<Context> {
 
     config.hubContentTypesEndpoint = settings.hub_content_types_endpoint;
     config.hubRegistrationEndpoint = settings.hub_registration_endpoint;
+
+    if (!is_test) {
+      await libraries_sync(context);
+    }
 
     const h5pEditor = await boot_h5p_editor(
       config,
