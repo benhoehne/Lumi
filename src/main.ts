@@ -1,8 +1,16 @@
+import { app } from 'electron';
+
 import boot from './boot';
 import { show_content_menu } from './menu';
 import settings_check from './ops/settings_check';
 import setup_electron_events from './events/app/setup_app_events';
 import setup_auto_updater from './events/autoUpdater/setup_auto_updater';
+
+// LUMI_USER_DATA runs the app with its own data folder (content, libraries, settings), for example
+// to try the Core 1.28 libraries without touching an existing Lumi installation.
+if (process.env.LUMI_USER_DATA) {
+  app.setPath('userData', process.env.LUMI_USER_DATA);
+}
 
 async function main(): Promise<void> {
   const context = await boot();
