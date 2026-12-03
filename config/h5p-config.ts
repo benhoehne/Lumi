@@ -36,7 +36,7 @@ export default class H5PConfig implements IH5PConfig {
 
   public coreApiVersion: { major: number; minor: number } = {
     major: 1,
-    minor: 27
+    minor: 28
   };
 
   public coreUrl: string = '/core';
@@ -85,7 +85,7 @@ export default class H5PConfig implements IH5PConfig {
 
   public fetchingDisabled: 0 | 1 = 0;
 
-  public h5pVersion: string = '1.27';
+  public h5pVersion: string = '1.28';
 
   public hubContentTypesEndpoint: string =
     'https://api.h5p.org/v1/content-types/';
