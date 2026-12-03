@@ -16,6 +16,7 @@ import boot_h5p_player from './h5p-player';
 import boot_express_app from '../express/app';
 import language_get from '../ops/language_get';
 import H5PConfig from '../../config/h5p-config';
+import patch_h5p_assets from './h5p-assets';
 import content_click from '../ops/content_click';
 import proxy_setup from '../ops/proxy_setup';
 import settings_read from '../ops/settings_read';
@@ -58,6 +59,8 @@ export default async function boot(): Promise<Context> {
     log.info('boot started');
     const is_development = process.env.NODE_ENV === 'development';
     const is_test = process.env.NODE_ENV === 'test';
+
+    patch_h5p_assets();
 
     const config = await new H5PConfig().load();
 
